@@ -13,7 +13,21 @@ const STATUS_BADGES = {
 };
 
 const inputClass =
-  "rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15";
+  "h-[38px] rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[14px] text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15";
+
+const DISPLAY_DATE_FMT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function formatDisplayDate(iso) {
+  if (!iso) return "";
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return DISPLAY_DATE_FMT.format(d);
+}
 
 export default function AttendanceMonitoring({ companies = [], initialCompanyId = "", readOnly = false }) {
   const [selectedCompanyId, setSelectedCompanyId] = useState(initialCompanyId || "");
@@ -176,17 +190,19 @@ export default function AttendanceMonitoring({ companies = [], initialCompanyId 
     };
   }, [students]);
 
+  const formattedDate = formatDisplayDate(selectedDate);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 text-[14px]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Attendance Monitoring</p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Institutional Attendance & Logs</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-slate-900">
+          Attendance
+        </h1>
+        <div className="flex flex-wrap items-center gap-2.5">
           {companies.length > 0 && (
             <select
+              aria-label="Select company"
               value={effectiveCompanyId}
               onChange={(e) => {
                 setSelectedCompanyId(e.target.value);
@@ -202,6 +218,7 @@ export default function AttendanceMonitoring({ companies = [], initialCompanyId 
             </select>
           )}
           <input
+            aria-label="Select date"
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
@@ -211,45 +228,45 @@ export default function AttendanceMonitoring({ companies = [], initialCompanyId 
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[14px] text-red-700">
           {error}
         </div>
       )}
 
       {actionMessage && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[14px] text-emerald-700">
           ✓ {actionMessage}
         </div>
       )}
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="ams-stat rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Assigned Interns</p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{stats.total}</p>
-          <p className="mt-1 text-xs text-slate-500">Enrolled in {selectedCompany?.name || "company"}</p>
+        <div className="ams-stat flex min-h-[100px] flex-col justify-between rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-[12px] font-medium uppercase tracking-wide text-slate-500">Assigned Interns</p>
+          <p className="mt-1 text-[26px] font-bold leading-none text-slate-900">{stats.total}</p>
+          <p className="mt-1 truncate text-[12px] text-slate-500">Enrolled in {selectedCompany?.name || "company"}</p>
         </div>
-        <div className="ams-stat rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Present Today</p>
-          <p className="mt-2 text-3xl font-bold text-emerald-600">{stats.present}</p>
-          <p className="mt-1 text-xs text-slate-500">Checked in on {selectedDate}</p>
+        <div className="ams-stat flex min-h-[100px] flex-col justify-between rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-[12px] font-medium uppercase tracking-wide text-slate-500">Present Today</p>
+          <p className="mt-1 text-[26px] font-bold leading-none text-emerald-600">{stats.present}</p>
+          <p className="mt-1 text-[12px] text-slate-500">Checked in on {formattedDate}</p>
         </div>
-        <div className="ams-stat rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Pending Check-In</p>
-          <p className="mt-2 text-3xl font-bold text-amber-600">{stats.pending}</p>
-          <p className="mt-1 text-xs text-slate-500">Awaiting attendance</p>
+        <div className="ams-stat flex min-h-[100px] flex-col justify-between rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-[12px] font-medium uppercase tracking-wide text-slate-500">Pending Check-In</p>
+          <p className="mt-1 text-[26px] font-bold leading-none text-amber-600">{stats.pending}</p>
+          <p className="mt-1 text-[12px] text-slate-500">Awaiting attendance</p>
         </div>
       </div>
 
       {/* Table Section */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h3 id="college-attendance-roster-caption" className="text-sm font-semibold text-slate-900">
-            Student Attendance Roster — {selectedDate}
+      <div className="rounded-[10px] border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+          <h3 id="college-attendance-roster-caption" className="text-[15px] font-semibold text-slate-900">
+            Student roster
           </h3>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <input
-              className={`${inputClass} w-64`}
+              className="h-[36px] w-60 rounded-[8px] border border-slate-200 bg-slate-50 px-3 text-[14px] text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15"
               placeholder="Search student..."
               aria-label="Search student attendance"
               value={search}
@@ -259,10 +276,10 @@ export default function AttendanceMonitoring({ companies = [], initialCompanyId 
               type="button"
               onClick={handleExportAttendance}
               disabled={loading || filtered.length === 0}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              title="Export attendance roster as CSV (Excel compatible)"
+              className="ams-btn-outline inline-flex h-[36px] items-center justify-center gap-2 rounded-[8px] px-3.5 text-[14px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-75"
+              title={loading || filtered.length === 0 ? "No records to export" : "Export attendance roster as CSV (Excel compatible)"}
             >
-              <svg className="h-4 w-4 text-slate-500" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4 opacity-80" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               Export CSV
@@ -271,32 +288,32 @@ export default function AttendanceMonitoring({ companies = [], initialCompanyId 
         </div>
 
         <div tabIndex={0} role="region" aria-labelledby="college-attendance-roster-caption" className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <caption className="sr-only">Student Attendance Roster for {selectedCompanyName} on {selectedDate}</caption>
-            <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+          <table className="w-full min-w-[760px] text-left text-[14px]">
+            <caption className="sr-only">Student roster for {selectedCompanyName} on {formattedDate}</caption>
+            <thead className="border-b border-slate-200 text-[12px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th scope="col" className="py-3 pr-4 font-semibold">Student Name</th>
-                <th scope="col" className="py-3 pr-4 font-semibold">Enrollment No</th>
-                <th scope="col" className="py-3 pr-4 font-semibold">Username</th>
-                <th scope="col" className="py-3 pr-4 font-semibold">Check-In</th>
-                <th scope="col" className="py-3 pr-4 font-semibold">Check-Out</th>
-                <th scope="col" className="py-3 pr-4 font-semibold">Duration</th>
-                <th scope="col" className="py-3 pr-4 font-semibold">Status</th>
-                <th scope="col" className="py-3 pr-4 font-semibold text-right">Action</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Student Name</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Enrollment No</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Username</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Check-In</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Check-Out</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Duration</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold">Status</th>
+                <th scope="col" className="py-2.5 pr-4 font-semibold text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-[14px] text-slate-500">
                     Loading attendance roster...
                   </td>
                 </tr>
               )}
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-500">
-                    No students found for this company.
+                  <td colSpan={8} className="py-8 text-center text-[14px] text-slate-500">
+                    No students are assigned to {selectedCompanyName}. Choose another company.
                   </td>
                 </tr>
               )}

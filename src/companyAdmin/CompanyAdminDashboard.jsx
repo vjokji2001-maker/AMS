@@ -52,7 +52,7 @@ export default function CompanyAdminDashboard() {
       });
       if (res.status === 401) {
         clearSession();
-        window.location.replace("/login");
+        window.location.replace(`${import.meta.env.BASE_URL}login`);
         return;
       }
       const json = await res.json().catch(() => ({}));
@@ -83,7 +83,7 @@ export default function CompanyAdminDashboard() {
       });
       if (res.status === 401) {
         clearSession();
-        window.location.replace("/login");
+        window.location.replace(`${import.meta.env.BASE_URL}login`);
         return;
       }
       const json = await res.json().catch(() => ({}));
@@ -114,7 +114,7 @@ export default function CompanyAdminDashboard() {
       });
       if (res.status === 401) {
         clearSession();
-        window.location.replace("/login");
+        window.location.replace(`${import.meta.env.BASE_URL}login`);
         return;
       }
       const json = await res.json().catch(() => ({}));
@@ -143,7 +143,7 @@ export default function CompanyAdminDashboard() {
 
   const handleLogout = () => {
     clearSession();
-    window.location.replace("/login");
+    window.location.replace(`${import.meta.env.BASE_URL}login`);
   };
 
   const renderActiveTab = () => {
@@ -207,13 +207,6 @@ export default function CompanyAdminDashboard() {
           </div>
           <div className="flex items-center gap-4">
             <span className="text-xs text-slate-500">{adminName}</span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-            >
-              Sign out
-            </button>
           </div>
         </header>
 

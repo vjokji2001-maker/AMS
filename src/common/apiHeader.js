@@ -116,6 +116,7 @@ const apiHeaders = () => {
   const zoneId = "Asia/Kolkata";
 
   const headers = {
+    Accept: "*/*",
     "Content-Type": "application/json",
     zoneid: zoneId,
   };
@@ -143,7 +144,7 @@ const apiHeaders = () => {
   // company-management writes inside this selected organization's view.
   let viewOrganizationId = null;
   if (role === "SUPER_ADMIN" && typeof window !== "undefined") {
-    const viewRoute = window.location.pathname.match(/^\/admin\/organizations\/([^/]+)\/view\/?$/);
+    const viewRoute = window.location.pathname.match(/\/admin\/organizations\/([^/]+)\/view\/?$/);
     if (viewRoute?.[1]) {
       try {
         viewOrganizationId = decodeURIComponent(viewRoute[1]);

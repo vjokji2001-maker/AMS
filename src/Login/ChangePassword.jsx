@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { changePassword } from "../common/authService";
 import { getSessionItem } from "../common/session";
 import AuthBackground from "./AuthBackground";
+import AmsLogo from "../components/AmsLogo";
 
 export default function ChangePassword() {
   const navigate = useNavigate();
@@ -60,87 +61,85 @@ export default function ChangePassword() {
     <div className="relative flex min-h-screen items-center justify-center p-4">
       <AuthBackground />
 
-      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-slate-100 bg-white/95 p-8 shadow-2xl backdrop-blur-xl">
-        <div className="text-center">
-          <img
-            src="/ams_logo.png"
-            alt="AMS Official Logo"
-            className="mx-auto mb-4 h-12 w-12 object-contain drop-shadow-md"
-          />
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">
-            Mandatory Password Rotation
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Welcome, <span className="font-semibold text-slate-700">{username}</span>. Your account requires a password update before proceeding.
-          </p>
+      <div className="auth-card-shell auth-card-border relative z-10 w-full max-w-md rounded-3xl p-px">
+        <div className="auth-frosted-card overflow-hidden rounded-[23px] p-8">
+          <div className="text-center">
+            <AmsLogo className="mx-auto mb-4 h-16 w-auto object-contain drop-shadow-md" />
+            <h2 className="text-xl font-bold tracking-tight text-slate-900">
+              Mandatory Password Rotation
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Welcome, <span className="font-semibold text-slate-700">{username}</span>. Your account requires a password update before proceeding.
+            </p>
+          </div>
+
+          {error && (
+            <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+
+          {success && (
+            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center text-xs font-semibold text-emerald-700">
+              ✓ Password updated successfully! Redirecting to login...
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Current / Temporary Password *
+              </label>
+              <input
+                type="password"
+                className={inputClass}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter temporary password"
+                disabled={loading || success}
+                required
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                New Password (min 8 chars) *
+              </label>
+              <input
+                type="password"
+                className={inputClass}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password"
+                disabled={loading || success}
+                required
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Confirm New Password *
+              </label>
+              <input
+                type="password"
+                className={inputClass}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                disabled={loading || success}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading || success}
+              className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
+            >
+              {loading ? "Updating password..." : "Update Password & Continue"}
+            </button>
+          </form>
         </div>
-
-        {error && (
-          <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center text-xs font-semibold text-emerald-700">
-            ✓ Password updated successfully! Redirecting to login...
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Current / Temporary Password *
-            </label>
-            <input
-              type="password"
-              className={inputClass}
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter temporary password"
-              disabled={loading || success}
-              required
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              New Password (min 8 chars) *
-            </label>
-            <input
-              type="password"
-              className={inputClass}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Enter new password"
-              disabled={loading || success}
-              required
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Confirm New Password *
-            </label>
-            <input
-              type="password"
-              className={inputClass}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter new password"
-              disabled={loading || success}
-              required
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading || success}
-            className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:brightness-110 disabled:opacity-60"
-          >
-            {loading ? "Updating password..." : "Update Password & Continue"}
-          </button>
-        </form>
       </div>
     </div>
   );

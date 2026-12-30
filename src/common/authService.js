@@ -48,7 +48,12 @@ export const login = async (username, password, remember) => {
   try {
     res = await fetch(AUTH_ENDPOINTS.LOGIN, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...ERP_CONTEXT_HEADERS },
+      headers: {
+        Accept: "*/*",
+        "Content-Type": "application/json",
+        ...ERP_CONTEXT_HEADERS,
+        userid: username,
+      },
       body: JSON.stringify({ username, password }),
     });
   } catch {

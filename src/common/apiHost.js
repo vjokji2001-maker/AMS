@@ -4,7 +4,6 @@ const ERP_HOST = env.VITE_ERP_HOST;
 const PROTOCOL = env.VITE_ERP_PROTOCOL || "http";
 
 export const ERP_CONTEXT_HEADERS = {
-  userid: "PCS01",
   collegeid: "amsadmin_db",
   zoneid: "Asia/Kolkata",
 };

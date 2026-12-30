@@ -1,9 +1,26 @@
-export const NAV = [
-  { key: "dashboard", label: "Dashboard", icon: "◈" },
-  { key: "companies", label: "Companies", icon: "≡" },
-  { key: "students", label: "Students", icon: "♟" },
-  { key: "attendance", label: "Attendance", icon: "☑" },
-  { key: "combined-dashboard", label: "Combined Dashboard", icon: "◔" },
-  { key: "records", label: "Records", icon: "▤" },
-  { key: "history", label: "View History", icon: "↺" },
+export const NAV_GROUPS = [
+  {
+    heading: null,
+    items: [{ key: "combined-dashboard", label: "Combined Dashboard" }],
+  },
+  {
+    heading: "MANAGE",
+    items: [
+      { key: "students", label: "Students" },
+      { key: "companies", label: "Companies" },
+    ],
+  },
+  {
+    heading: "RECORDS",
+    items: [
+      { key: "attendance", label: "Attendance" },
+      { key: "student-history", label: "History" },
+    ],
+  },
+  {
+    heading: "SETUP",
+    items: [{ key: "holidays", label: "Holidays" }],
+  },
 ];
+
+export const NAV = NAV_GROUPS.flatMap((group) => group.items);

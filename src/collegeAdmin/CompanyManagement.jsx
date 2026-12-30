@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Ban, CheckCircle2, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { ADMIN_ENDPOINTS } from "../common/apiEndpoints";
 import { getSessionItem } from "../common/session";
 import apiHeaders from "../common/apiHeader";
@@ -29,9 +31,43 @@ const inputClass =
   "w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/15";
 
 const STATUS_STYLE = {
-  ACTIVE: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  INACTIVE: "bg-slate-100 text-slate-600 ring-slate-200",
+  ACTIVE: "ams-badge-active bg-emerald-50 text-emerald-700 ring-emerald-200",
+  INACTIVE: "ams-badge-inactive bg-slate-200 text-slate-600 ring-slate-300",
 };
+
+const DAY_LABELS = {
+  MON: "Mon",
+  TUE: "Tue",
+  WED: "Wed",
+  THU: "Thu",
+  FRI: "Fri",
+  SAT: "Sat",
+  SUN: "Sun",
+};
+
+const COORD_RE = /^\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*$/;
+
+function formatWorkingDays(value) {
+  if (!value) return "—";
+  const raw = Array.isArray(value)
+    ? value
+    : String(value).split(",");
+  const days = raw
+    .map((d) => String(d).trim().toUpperCase())
+    .filter((d) => WEEK_DAYS.includes(d));
+  if (!days.length) return String(value);
+
+  const uniqueOrdered = WEEK_DAYS.filter((d) => days.includes(d));
+  const indices = uniqueOrdered.map((d) => WEEK_DAYS.indexOf(d));
+  const isConsecutive =
+    indices.length > 1 &&
+    indices.every((idx, i) => i === 0 || idx === indices[i - 1] + 1);
+
+  if (isConsecutive) {
+    return `${DAY_LABELS[uniqueOrdered[0]]}–${DAY_LABELS[uniqueOrdered[uniqueOrdered.length - 1]]}`;
+  }
+  return uniqueOrdered.map((d) => DAY_LABELS[d]).join(", ");
+}
 
 // Weekly off days are whatever days are not working days.
 const getWeeklyOffDays = (workingDays) =>
@@ -121,14 +157,54 @@ async function updateCompanyStatus(companyId, status) {
   return data.data;
 }
 
+async function suspendCompany(companyId) {
+  const res = await fetch(ADMIN_ENDPOINTS.COMPANIES_SUSPEND(companyId), {
+    method: "PATCH",
+    headers: apiHeaders(),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    throw new Error(data.message || `Could not suspend company (${res.status})`);
+  }
+  return data.data;
+}
+
+async function reactivateCompany(companyId) {
+  const res = await fetch(ADMIN_ENDPOINTS.COMPANIES_REACTIVATE(companyId), {
+    method: "PATCH",
+    headers: apiHeaders(),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    throw new Error(data.message || `Could not reactivate company (${res.status})`);
+  }
+  return data.data;
+}
+
+async function deleteCompany(companyId) {
+  const res = await fetch(ADMIN_ENDPOINTS.COMPANIES_DELETE(companyId), {
+    method: "DELETE",
+    headers: apiHeaders(),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    throw new Error(data.message || `Could not delete company (${res.status})`);
+  }
+  return data.data;
+}
+
 export default function CompanyManagement({
   companies,
   onCompanyAdded,
   onCompanyUpdated,
   readOnly = false,
   allowCompanyManagement = false,
+  initialAction = null, // "add" to auto-open add form
 }) {
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(initialAction === "add");
   const [editingCompany, setEditingCompany] = useState(null);
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -136,6 +212,12 @@ export default function CompanyManagement({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  
+  // Action modals
+  const [showActionsMenu, setShowActionsMenu] = useState(null); // stores company.id
+  const [menuPosition, setMenuPosition] = useState(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(null); // stores company object
+  const [actionInProgress, setActionInProgress] = useState(false);
 
   const modalContentRef = useRef(null);
   const companyNameRef = useRef(null);
@@ -236,6 +318,31 @@ export default function CompanyManagement({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showForm]);
+  
+  // Close actions menu when clicking outside, pressing Escape, scrolling, or resizing
+  useEffect(() => {
+    if (!showActionsMenu) return;
+    const close = () => {
+      setShowActionsMenu(null);
+      setMenuPosition(null);
+    };
+    const onClick = (e) => {
+      if (!e.target.closest("[data-actions-menu]")) close();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [showActionsMenu]);
 
   const validate = () => {
     if (!form.companyName.trim()) return { message: "Company name is required.", ref: companyNameRef };
@@ -446,17 +553,73 @@ export default function CompanyManagement({
     }
   };
 
+  const handleSuspendCompany = async (company) => {
+    if (!canManageCompanies) return;
+    setActionInProgress(true);
+    setError("");
+    try {
+      const updated = await suspendCompany(company.id);
+      if (typeof onCompanyUpdated === "function") {
+        onCompanyUpdated({ ...company, ...updated, status: updated.status || "INACTIVE" });
+      }
+      setSuccess(`${company.name || company.companyName} has been suspended.`);
+      setShowActionsMenu(null);
+    } catch (err) {
+      setError(err.message || "Failed to suspend company.");
+    } finally {
+      setActionInProgress(false);
+    }
+  };
+
+  const handleReactivateCompany = async (company) => {
+    if (!canManageCompanies) return;
+    setActionInProgress(true);
+    setError("");
+    try {
+      const updated = await reactivateCompany(company.id);
+      if (typeof onCompanyUpdated === "function") {
+        onCompanyUpdated({ ...company, ...updated, status: updated.status || "ACTIVE" });
+      }
+      setSuccess(`${company.name || company.companyName} has been reactivated.`);
+      setShowActionsMenu(null);
+    } catch (err) {
+      setError(err.message || "Failed to reactivate company.");
+    } finally {
+      setActionInProgress(false);
+    }
+  };
+
+  const handleDeleteCompany = async (company) => {
+    if (!canManageCompanies) return;
+    setActionInProgress(true);
+    setError("");
+    try {
+      await deleteCompany(company.id);
+      // Remove from local list
+      if (typeof onCompanyUpdated === "function") {
+        onCompanyUpdated({ ...company, status: "Deleted" });
+      }
+      setSuccess(`${company.name || company.companyName} has been deleted.`);
+      setShowDeleteConfirm(null);
+      setShowActionsMenu(null);
+    } catch (err) {
+      setError(err.message || "Failed to Delete company.");
+    } finally {
+      setActionInProgress(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Management</p>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Companies</h1>
+          <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Management</p>
+          <h1 className="text-xl font-bold leading-tight tracking-tight text-slate-900">Companies</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <input
-            className={`${inputClass} w-64`}
+            className={`${inputClass} h-9 w-56 py-1.5 text-xs`}
             placeholder="Search companies..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -465,10 +628,10 @@ export default function CompanyManagement({
             type="button"
             onClick={handleExportCompanies}
             disabled={filtered.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             title="Export companies as CSV (Excel compatible)"
           >
-            <svg className="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-3.5 w-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             Export CSV
@@ -477,7 +640,7 @@ export default function CompanyManagement({
             <button
               type="button"
               onClick={openModal}
-              className="rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition hover:-translate-y-0.5 hover:shadow-xl"
+              className="h-9 whitespace-nowrap rounded-lg bg-gradient-to-r from-indigo-600 to-blue-600 px-3.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-105"
             >
               + Add company
             </button>
@@ -486,8 +649,14 @@ export default function CompanyManagement({
       </div>
 
       {success && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-700">
           {success}
+        </div>
+      )}
+      
+      {error && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700">
+          {error}
         </div>
       )}
 
@@ -495,6 +664,7 @@ export default function CompanyManagement({
       {showForm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          style={{ minHeight: '100vh', minHeight: '100dvh' }}
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
@@ -504,7 +674,7 @@ export default function CompanyManagement({
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-company-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
@@ -528,7 +698,7 @@ export default function CompanyManagement({
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 grid gap-4 md:grid-cols-2">
+            <form onSubmit={handleSubmit} className="mt-3.5 grid gap-3 md:grid-cols-2">
               {error && (
                 <div
                   id="add-company-error"
@@ -722,86 +892,196 @@ export default function CompanyManagement({
       )}
 
       {/* Companies table */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900">Companies list</h3>
-          <span className="text-xs text-slate-500">{filtered.length} of {companies.length}</span>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-2.5 flex items-center justify-between">
+          <h3 className="text-[15px] font-semibold text-slate-900">Companies list</h3>
+          <span className="text-xs font-medium text-slate-500">
+            {filtered.length} of {companies.length}
+          </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+        <div className="overflow-x-auto lg:overflow-visible">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
-                <th className="py-3 pr-4 font-semibold">Company</th>
-                <th className="py-3 pr-4 font-semibold">Code</th>
-                <th className="py-3 pr-4 font-semibold">Location</th>
-                <th className="py-3 pr-4 font-semibold">Contact</th>
-                <th className="py-3 pr-4 font-semibold">Check-in</th>
-                <th className="py-3 pr-4 font-semibold">Check-out</th>
-                <th className="py-3 pr-4 font-semibold">Working days</th>
-                <th className="py-3 pr-4 font-semibold">Status</th>
-                <th className="py-3 pr-4 font-semibold text-right">Actions</th>
+                <th className="py-2.5 pr-3 font-semibold">Company</th>
+                <th className="py-2.5 pr-3 font-semibold">Location</th>
+                <th className="py-2.5 pr-3 font-semibold">Contact</th>
+                <th className="py-2.5 pr-3 font-semibold">Hours</th>
+                <th className="py-2.5 pr-3 font-semibold">Working days</th>
+                <th className="py-2.5 pr-3 font-semibold">Status</th>
+                <th className="py-2.5 text-right font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="py-6 text-center text-sm text-slate-500">
                     No companies found.
                   </td>
                 </tr>
               )}
-              {filtered.map((c) => (
-                <tr key={c.id} className="transition hover:bg-slate-50">
-                  <td className="py-3 pr-4 font-medium text-slate-900">{c.name || c.companyName}</td>
-                  <td className="py-3 pr-4 text-slate-600">{c.code || c.companyCode || "—"}</td>
-                  <td className="py-3 pr-4 text-slate-600">
-                    <p>{c.location || "—"}</p>
-                    {c.latitude != null && c.longitude != null && (
-                      <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-emerald-600" title="50m GPS geofence enabled">
-                        <span>{Number(c.latitude).toFixed(5)}, {Number(c.longitude).toFixed(5)}</span>
-                      </p>
-                    )}
-                  </td>
-                  <td className="py-3 pr-4">
-                    <p className="text-slate-900">{c.contactPerson || "—"}</p>
-                    <p className="text-xs text-slate-500">{c.contactEmail || ""}</p>
-                  </td>
-                  <td className="py-3 pr-4 text-slate-600">{c.checkInTime ? toTimeInput(c.checkInTime, "—") : "—"}</td>
-                  <td className="py-3 pr-4 text-slate-600">{c.checkOutTime ? toTimeInput(c.checkOutTime, "—") : "—"}</td>
-                  <td className="py-3 pr-4 text-slate-600">{c.workingDays || "—"}</td>
-                  <td className="py-3 pr-4">
-                    {c.status ? (
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${STATUS_STYLE[c.status]}`}>
-                        {c.status}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="py-3 pr-4 text-right">
-                    {canManageCompanies ? (
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(c)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600"
-                        title={`Edit ${c.name || c.companyName}`}
-                      >
-                        <svg className="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                        </svg>
-                        <span>Edit</span>
-                      </button>
-                    ) : (
-                      <span className="text-xs text-slate-400">Read-only</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {filtered.map((c) => {
+                const hasCoords = c.latitude != null && c.longitude != null;
+                const locationText = c.location ? String(c.location).trim() : "";
+                const locationIsCoords = COORD_RE.test(locationText);
+                const coordText = hasCoords
+                  ? `${Number(c.latitude).toFixed(5)}, ${Number(c.longitude).toFixed(5)}`
+                  : "";
+                const isActive = String(c.status || "").toUpperCase() === "ACTIVE";
+                const isMenuOpen = showActionsMenu === c.id;
+
+                return (
+                  <tr key={c.id} className="transition hover:bg-slate-50">
+                    <td className="py-2.5 pr-3">
+                      <p className="font-semibold leading-snug text-slate-900">{c.name || c.companyName}</p>
+                      <p className="font-mono text-[11px] leading-tight text-slate-500">{c.code || c.companyCode || "—"}</p>
+                    </td>
+                    <td className="py-2.5 pr-3 text-slate-600">
+                      {locationText && !locationIsCoords ? (
+                        <>
+                          <p className="leading-snug">{locationText}</p>
+                          {hasCoords && (
+                            <p className="font-mono text-[11px] leading-tight text-slate-500" title="50m GPS geofence enabled">
+                              {coordText}
+                            </p>
+                          )}
+                        </>
+                      ) : hasCoords ? (
+                        <p className="font-mono text-[11px] leading-tight text-slate-500" title="50m GPS geofence enabled">
+                          {coordText}
+                        </p>
+                      ) : (
+                        <p className="leading-snug">{locationText || "—"}</p>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <p className="leading-snug text-slate-900">{c.contactPerson || "—"}</p>
+                      <p className="text-[11px] leading-tight text-slate-500">{c.contactEmail || ""}</p>
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-slate-600">
+                      {c.checkInTime || c.checkOutTime
+                        ? `${toTimeInput(c.checkInTime, "—")} → ${toTimeInput(c.checkOutTime, "—")}`
+                        : "—"}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-3 text-slate-600">
+                      {formatWorkingDays(c.workingDays)}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {c.status ? (
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${
+                            STATUS_STYLE[String(c.status).toUpperCase()] || STATUS_STYLE.INACTIVE
+                          }`}
+                        >
+                          {isActive ? "Active" : "Inactive"}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 text-right">
+                      {canManageCompanies ? (
+                        <div className="inline-flex items-center gap-1.5" data-actions-menu>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(c)}
+                            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                            title={`Edit ${c.name || c.companyName}`}
+                          >
+                            <Pencil size={13} strokeWidth={2} aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-haspopup="menu"
+                            aria-expanded={isMenuOpen}
+                            aria-label={`More actions for ${c.name || c.companyName}`}
+                            onClick={(e) => {
+                              if (isMenuOpen) {
+                                setShowActionsMenu(null);
+                                setMenuPosition(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const menuWidth = 188;
+                              const menuHeight = 92;
+                              const openUp = rect.bottom + menuHeight + 10 > window.innerHeight;
+                              setMenuPosition({
+                                left: Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)),
+                                top: openUp ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6,
+                                company: c,
+                              });
+                              setShowActionsMenu(c.id);
+                            }}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-slate-200 bg-white text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                            title="More actions"
+                          >
+                            <MoreVertical size={15} strokeWidth={2} aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400">Read-only</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Portal actions menu so it is never clipped and opens upward near viewport bottom */}
+      {showActionsMenu && menuPosition?.company &&
+        createPortal(
+          <div
+            role="menu"
+            data-actions-menu
+            className="ams-company-menu fixed z-[10000] w-[188px] overflow-hidden rounded-[8px] border border-slate-200 bg-white p-1 shadow-xl"
+            style={{ left: menuPosition.left, top: menuPosition.top }}
+          >
+            {String(menuPosition.company.status || "").toUpperCase() === "ACTIVE" ? (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleSuspendCompany(menuPosition.company)}
+                disabled={actionInProgress}
+                className="ams-company-menu-suspend flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50 disabled:opacity-50"
+              >
+                <Ban size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Suspend Company</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => handleReactivateCompany(menuPosition.company)}
+                disabled={actionInProgress}
+                className="ams-company-menu-reactivate flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-left text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50"
+              >
+                <CheckCircle2 size={14} strokeWidth={2} aria-hidden="true" />
+                <span>Reactivate Company</span>
+              </button>
+            )}
+            <div className="my-1 border-t border-slate-100" style={{ borderColor: "var(--border)" }} />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setShowDeleteConfirm(menuPosition.company);
+                setShowActionsMenu(null);
+                setMenuPosition(null);
+              }}
+              disabled={actionInProgress}
+              className="ams-company-menu-delete flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-left text-xs font-medium text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+            >
+              <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+              <span>Delete Company</span>
+            </button>
+          </div>,
+          document.body
+        )}
       {/* Interactive Map Coordinates Modal */}
       <FindCoordinatesModal
         isOpen={isMapOpen}
@@ -811,6 +1091,53 @@ export default function CompanyManagement({
         initialLongitude={form.longitude}
         initialAddress={form.fullAddress || form.location}
       />
+      
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm" style={{ minHeight: '100vh', minHeight: '100dvh' }}>
+          <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-100">
+                <svg className="h-5 w-5 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Delete Company</h3>
+                <p className="text-xs text-slate-500">This action cannot be undone</p>
+              </div>
+            </div>
+            
+            <div className="mt-4 space-y-3">
+              <p className="text-sm text-slate-700">
+                Are you sure you want to Delete <span className="font-semibold">{showDeleteConfirm.name || showDeleteConfirm.companyName}</span>?
+              </p>
+              <p className="text-xs text-slate-600">
+                All associated students and attendance records will be preserved but the company will be permanently Deleted.
+              </p>
+            </div>
+            
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(null)}
+                disabled={actionInProgress}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCompany(showDeleteConfirm)}
+                disabled={actionInProgress}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-lg transition hover:bg-rose-700 disabled:opacity-50"
+              >
+                {actionInProgress ? "Deleting..." : "Delete Company"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
